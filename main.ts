@@ -1,32 +1,29 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+// Boost X entry (boost-x-daily-20261224-2000): validates POSTS.json and copies it to the output directory.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const raw = readFileSync(join(here, "POSTS.json"), "utf8");
-const data = JSON.parse(raw) as { posts?: unknown };
-if (!Array.isArray(data.posts)) throw new Error("POSTS.json must contain a posts array");
-const posts = data.posts as unknown[];
-if (posts.length === 0 || posts.length > 4) throw new Error("expected between 1 and 4 posts");
+const here: string = dirname(fileURLToPath(import.meta.url));
+const postsPath: string = join(here, "POSTS.json");
+const raw: string = readFileSync(postsPath, "utf8");
+const data: unknown = JSON.parse(raw);
 
-const pattern = /^https:\/\/x\.com\/mycoin68\/status\/\d+$/;
-const checked: string[] = [];
-const seen = new Set<string>();
+if (typeof data !== "object" || data === null || !("posts" in data)) {
+  throw new Error('POSTS.json must be an object like {"posts":[urls]}');
+}
+const posts: unknown = (data as { posts: unknown }).posts;
+if (!Array.isArray(posts) || posts.length === 0) {
+  throw new Error("POSTS.json posts must be a non-empty array");
+}
 for (const post of posts) {
-  if (typeof post !== "string" || !pattern.test(post)) {
-    throw new Error(`invalid post URL: ${String(post)}`);
+  if (typeof post !== "string" || !post.startsWith("https://x.com/")) {
+    throw new Error(`Invalid post URL: ${String(post)}`);
   }
-  if (seen.has(post)) throw new Error(`duplicate post URL: ${post}`);
-  seen.add(post);
-  checked.push(post);
 }
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || process.argv[2];
-if (!outDir) {
-  console.error("MAKEFUN_OUTPUT_DIR or an output directory argument is required");
-  process.exit(1);
-}
-mkdirSync(outDir, { recursive: true });
-const summary = { posts: checked, count: checked.length };
-writeFileSync(join(outDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
-console.log(JSON.stringify(summary, null, 2));
+const outputDir: string = resolve(
+  process.argv[2] ?? process.env.MAKEFUN_OUTPUT_DIR ?? join(here, "out"),
+);
+mkdirSync(outputDir, { recursive: true });
+writeFileSync(join(outputDir, "POSTS.json"), JSON.stringify({ posts }) + "\n", "utf8");
+console.log(`Wrote ${posts.length} posts to ${join(outputDir, "POSTS.json")}`);
